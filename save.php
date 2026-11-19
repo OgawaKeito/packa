@@ -1,7 +1,5 @@
 <?php
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-
 
 // --- データベース接続設定 ---
 require_once 'db_config.php';
@@ -14,8 +12,22 @@ try {
     $json = file_get_contents('php://input');
     $data = json_decode($json, true);
 
-    if (!$data) {
-        throw new Exception("データが届いていません。");
+    // 入力の検証(件数・文字数・型)
+    $bad = !is_array($data) || !isset($data['items']) || !is_array($data['items'])
+        || count($data['items']) > 300
+        || !in_array($data['scope'] ?? '', ['domestic', 'overseas', 'common'], true)
+        || !isset($data['stay_days']) || !is_numeric($data['stay_days'])
+        || $data['stay_days'] < 1 || $data['stay_days'] > 365;
+    if (!$bad) {
+        foreach ($data['items'] as $it) {
+            if (!is_array($it) || !isset($it['item_name']) || !is_string($it['item_name'])
+                || mb_strlen($it['item_name']) > 100) { $bad = true; break; }
+        }
+    }
+    if ($bad) {
+        http_response_code(400);
+        echo json_encode(['error' => '入力が正しくありません。']);
+        exit;
     }
 
     // 1. ユニークな共有ID（UUID）を生成 (8文字)
@@ -28,7 +40,7 @@ try {
     $stmt1 = $pdo->prepare("INSERT INTO shared_lists (share_id, stay_days, scope) VALUES (?, ?, ?)");
     $stmt1->execute([
         $share_id,
-        $data['stay_days'],
+        (int)$data['stay_days'],
         $data['scope']
     ]);
 
@@ -59,5 +71,6 @@ try {
         $pdo->rollBack();
     }
     http_response_code(500);
-    echo json_encode(['error' => $e->getMessage()]);
+    error_log('packa save: ' . $e->getMessage());
+    echo json_encode(['error' => 'サーバーエラーが発生しました。']);
 }

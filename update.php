@@ -1,7 +1,5 @@
 <?php
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-
 
 require_once 'db_config.php';
 
@@ -19,6 +17,27 @@ try {
     }
 
     $share_id = $data['share_id'];
+    $bad = !is_string($share_id) || !preg_match('/^[0-9a-f]{8,16}$/', $share_id)
+        || !isset($data['items']) || !is_array($data['items']) || count($data['items']) > 300;
+    if (!$bad) {
+        foreach ($data['items'] as $it) {
+            if (!is_array($it) || !isset($it['item_name']) || !is_string($it['item_name'])
+                || mb_strlen($it['item_name']) > 100) { $bad = true; break; }
+        }
+    }
+    if ($bad) {
+        http_response_code(400);
+        echo json_encode(['error' => '入力が正しくありません。']);
+        exit;
+    }
+    // 存在しない共有IDへの書き込みを防ぐ
+    $chk = $pdo->prepare("SELECT 1 FROM shared_lists WHERE share_id = ?");
+    $chk->execute([$share_id]);
+    if (!$chk->fetchColumn()) {
+        http_response_code(404);
+        echo json_encode(['error' => '指定されたリストが見つかりません。']);
+        exit;
+    }
 
     // トランザクション開始
     $pdo->beginTransaction();
@@ -50,5 +69,6 @@ try {
         $pdo->rollBack();
     }
     http_response_code(500);
-    echo json_encode(['error' => $e->getMessage()]);
+    error_log('packa update: ' . $e->getMessage());
+    echo json_encode(['error' => 'サーバーエラーが発生しました。']);
 }

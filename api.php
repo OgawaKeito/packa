@@ -1,6 +1,5 @@
 <?php
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
 
 // --- データベース接続設定 ---
 require_once 'db_config.php';
